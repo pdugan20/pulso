@@ -26,6 +26,27 @@ final class WireFormatTests: XCTestCase {
         """)
     }
 
+    /// v1.4: runs carry their route and heart-rate readings as compact arrays,
+    /// with a null altitude when the fix had no vertical accuracy.
+    func testRunRouteAndHeartRateEncoding() throws {
+        var dto = sleepDTO
+        dto.type = "workout"
+        dto.value = nil
+        dto.metadata = nil
+        dto.workoutActivityType = "running"
+        dto.route = [
+            RoutePoint(time: 1788000000, latitude: 47.6062, longitude: -122.3321, altitude: 12.5, horizontalAccuracy: 4),
+            RoutePoint(time: 1788000001.5, latitude: 47.60621, longitude: -122.33211, altitude: nil, horizontalAccuracy: 6.2),
+        ]
+        dto.heartRateSeries = [HeartRatePoint(time: 1788000003, bpm: 141)]
+        let data = try Wire.encodeElements([.sample(dto)])
+        let json = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(json.contains(#""route":[[1788000000,47.6062,-122.3321,12.5,4],[1788000001.5,47.60621,-122.33211,null,6.2]]"#), json)
+        XCTAssertTrue(json.contains(#""heartRateSeries":[[1788000003,141]]"#), json)
+        let decoded = try Wire.fileDecoder().decode([BatchElement].self, from: data)
+        XCTAssertEqual(decoded, [.sample(dto)])
+    }
+
     func testNumberValueEncodesAsJSONNumber() throws {
         var dto = sleepDTO
         dto.value = .number(58)

@@ -17,6 +17,8 @@ Additive revisions so far:
   installs skip re-reading history the server already holds.
 - **v1.3 (2026-07-27)** — `sexualActivity` type key with the
   `metadata.protectionUsed` boolean.
+- **v1.4 (2026-10-26, pdugan20 fork)** — running workouts carry `route`
+  and `heartRateSeries`.
 
 ## Endpoints
 
@@ -127,6 +129,8 @@ significant.
 | `averageHeartRate` | number | Workouts only, count/min |
 | `minimumHeartRate` | number | Workouts only, count/min |
 | `maximumHeartRate` | number | Workouts only, count/min |
+| `route` | array | Running workouts only. GPS fixes in time order, each `[epochSeconds, latitude, longitude, altitudeMeters \| null, horizontalAccuracyMeters]`. Absent when the workout has no route |
+| `heartRateSeries` | array | Running workouts only. Heart-rate readings during the workout, each `[epochSeconds, beatsPerMinute]`. Absent when there are none |
 
 ### Metadata
 

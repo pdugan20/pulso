@@ -101,6 +101,21 @@ actor SyncEngine {
             await log.info("sync skipped (\(reason)): no server configured")
             return
         }
+        // Anchors describe what one server has received. Pointed at a
+        // different server, start over and let its /latest decide how far
+        // back to read.
+        if let server = AppSettings.currentBase()?.url.absoluteString {
+            let previous = UserDefaults.standard.string(forKey: SettingsKeys.anchorsEndpoint)
+            if previous != server {
+                if previous != nil {
+                    anchors.clearAll()
+                    anchorCache = [:]
+                    latestFetch = nil
+                    await log.info("server changed — syncing from what the new server already has")
+                }
+                UserDefaults.standard.set(server, forKey: SettingsKeys.anchorsEndpoint)
+            }
+        }
         await status.setSyncing(true)
         let enabled = AppSettings.currentEnabledTypes()
 
@@ -215,7 +230,16 @@ actor SyncEngine {
                 return queued
             }
 
-            let dtos = added.compactMap { type.serialize($0, .live) }
+            var dtos: [SampleDTO] = []
+            dtos.reserveCapacity(added.count)
+            for sample in added {
+                guard let dto = type.serialize(sample, .live) else { continue }
+                if WorkoutDetails.needsDetails(sample), let workout = sample as? HKWorkout {
+                    dtos.append(try await WorkoutDetails.enrich(dto, workout: workout, store: healthStore))
+                } else {
+                    dtos.append(dto)
+                }
+            }
             if dtos.count < added.count {
                 await log.warn("\(type.key): \(added.count - dtos.count) sample(s) not serializable — skipped")
             }

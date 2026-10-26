@@ -1,5 +1,6 @@
 import Foundation
 import HealthKit
+import CoreLocation
 
 struct SerializerContext: Sendable {
     /// Read at serialize time so long-running backfills track timezone changes.
@@ -176,3 +177,72 @@ enum Serializers {
         return value > 0 ? value : nil
     }
 }
+
+
+/// Reads the GPS route and the heart-rate readings of running workouts.
+/// Both need their own HealthKit queries, so they run after the synchronous
+/// serializer, and only for runs, which keeps every other workout small.
+enum WorkoutDetails {
+    static func needsDetails(_ sample: HKSample) -> Bool {
+        (sample as? HKWorkout)?.workoutActivityType == .running
+    }
+
+    /// Throws when HealthKit can't be read (typically because the phone is
+    /// locked), so a run is never queued without its route and the sync
+    /// anchor stays where it was.
+    static func enrich(_ dto: SampleDTO, workout: HKWorkout, store: HKHealthStore) async throws -> SampleDTO {
+        var dto = dto
+        let route = try await routePoints(for: workout, store: store)
+        dto.route = route.isEmpty ? nil : route
+        let heartRate = try await heartRatePoints(for: workout, store: store)
+        dto.heartRateSeries = heartRate.isEmpty ? nil : heartRate
+        return dto
+    }
+
+    static func routePoints(for workout: HKWorkout, store: HKHealthStore) async throws -> [RoutePoint] {
+        let routes = try await HKSampleQueryDescriptor(
+            predicates: [.workoutRoute(HKQuery.predicateForObjects(from: workout))],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        ).result(for: store)
+        var points: [RoutePoint] = []
+        for route in routes {
+            for try await location in HKWorkoutRouteQueryDescriptor(route).results(for: store) {
+                points.append(point(from: location))
+            }
+        }
+        return points.sorted { $0.time < $1.time }
+    }
+
+    static func point(from location: CLLocation) -> RoutePoint {
+        RoutePoint(
+            time: rounded(location.timestamp.timeIntervalSince1970, places: 1),
+            latitude: rounded(location.coordinate.latitude, places: 6),
+            longitude: rounded(location.coordinate.longitude, places: 6),
+            altitude: location.verticalAccuracy >= 0 ? rounded(location.altitude, places: 1) : nil,
+            horizontalAccuracy: rounded(max(location.horizontalAccuracy, 0), places: 1)
+        )
+    }
+
+    static func heartRatePoints(for workout: HKWorkout, store: HKHealthStore) async throws -> [HeartRatePoint] {
+        let window = HKQuery.predicateForSamples(
+            withStart: workout.startDate, end: workout.endDate, options: .strictStartDate
+        )
+        let samples = try await HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: HKQuantityType(.heartRate), predicate: window)],
+            sortDescriptors: [SortDescriptor(\.startDate)]
+        ).result(for: store)
+        let bpm = HKUnit.count().unitDivided(by: .minute())
+        return samples.map {
+            HeartRatePoint(
+                time: rounded($0.startDate.timeIntervalSince1970, places: 1),
+                bpm: rounded($0.quantity.doubleValue(for: bpm), places: 1)
+            )
+        }
+    }
+
+    private static func rounded(_ value: Double, places: Int) -> Double {
+        let scale = pow(10, Double(places))
+        return (value * scale).rounded() / scale
+    }
+}
+

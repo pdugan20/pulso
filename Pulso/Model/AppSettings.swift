@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import CryptoKit
 
 enum SettingsKeys {
     static let endpoint = "server.endpoint"
@@ -11,6 +12,12 @@ enum SettingsKeys {
     /// catch-up shortcut is disabled so the re-import cannot be defeated by
     /// an interleaved or resumed pass.
     static let reimportPending = "sync.reimportPending"
+    /// The build-time default endpoint and token last applied, so a rebuilt
+    /// app can point an existing install at a new server.
+    static let seededEndpoint = "server.seededEndpoint"
+    static let seededTokenDigest = "server.seededTokenDigest"
+    /// The server the persisted anchors were built against.
+    static let anchorsEndpoint = "sync.anchorsEndpoint"
 }
 
 /// User configuration. The @Observable instance drives the UI; the static
@@ -32,18 +39,40 @@ final class AppSettings {
     }
 
     init() {
+        Self.applyBuildDefaults()
         endpoint = UserDefaults.standard.string(forKey: SettingsKeys.endpoint) ?? ""
         token = Keychain.string(for: SettingsKeys.tokenAccount) ?? ""
         enabled = Self.storedEnabled()
     }
 
-    func isEnabled(_ key: String) -> Bool { enabled[key] ?? true }
+    func isEnabled(_ key: String) -> Bool { enabled[key] ?? TypeRegistry.enabledByDefault.contains(key) }
     func setEnabled(_ key: String, _ value: Bool) { enabled[key] = value }
 
     var baseURL: URL? { Self.baseURL(from: endpoint) }
     var healthURL: URL? { baseURL.flatMap { URL(string: $0.absoluteString + "/health") } }
 
     // MARK: - Shared parsing / thread-safe accessors
+
+    /// Applies PULSO_DEFAULT_ENDPOINT / PULSO_DEFAULT_TOKEN from the build
+    /// (Info.plist) when they differ from the values last applied. Empty in
+    /// normal builds; a personal build can carry its server so the phone
+    /// needs no typing. Edits made in Settings stick until the build's
+    /// defaults change.
+    nonisolated static func applyBuildDefaults(bundle: Bundle = .main, defaults: UserDefaults = .standard) {
+        let info = bundle.infoDictionary ?? [:]
+        if let endpoint = info["PulsoDefaultEndpoint"] as? String, !endpoint.isEmpty,
+           defaults.string(forKey: SettingsKeys.seededEndpoint) != endpoint {
+            defaults.set(endpoint, forKey: SettingsKeys.endpoint)
+            defaults.set(endpoint, forKey: SettingsKeys.seededEndpoint)
+        }
+        if let token = info["PulsoDefaultToken"] as? String, !token.isEmpty {
+            let digest = SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+            if defaults.string(forKey: SettingsKeys.seededTokenDigest) != digest {
+                Keychain.set(token, for: SettingsKeys.tokenAccount)
+                defaults.set(digest, forKey: SettingsKeys.seededTokenDigest)
+            }
+        }
+    }
 
     nonisolated static func baseURL(from raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -68,7 +97,7 @@ final class AppSettings {
     }
 
     nonisolated static func currentEnabled(_ key: String) -> Bool {
-        storedEnabled()[key] ?? true
+        storedEnabled()[key] ?? TypeRegistry.enabledByDefault.contains(key)
     }
 
     nonisolated static func currentEnabledTypes() -> [SyncedType] {

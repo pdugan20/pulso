@@ -27,6 +27,74 @@ struct SampleDTO: Codable, Equatable, Sendable {
     var averageHeartRate: Double? = nil
     var minimumHeartRate: Double? = nil
     var maximumHeartRate: Double? = nil
+
+    // Running workouts only (v1.4). The GPS route and the heart-rate
+    // readings recorded during the workout, both in time order.
+    var route: [RoutePoint]? = nil
+    var heartRateSeries: [HeartRatePoint]? = nil
+}
+
+/// One GPS fix on the wire, encoded as a compact array:
+/// `[epochSeconds, latitude, longitude, altitudeMeters | null, horizontalAccuracyMeters]`.
+struct RoutePoint: Codable, Equatable, Sendable {
+    var time: Double
+    var latitude: Double
+    var longitude: Double
+    var altitude: Double?
+    var horizontalAccuracy: Double
+
+    init(time: Double, latitude: Double, longitude: Double, altitude: Double?, horizontalAccuracy: Double) {
+        self.time = time
+        self.latitude = latitude
+        self.longitude = longitude
+        self.altitude = altitude
+        self.horizontalAccuracy = horizontalAccuracy
+    }
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        time = try container.decode(Double.self)
+        latitude = try container.decode(Double.self)
+        longitude = try container.decode(Double.self)
+        altitude = try container.decodeNil() ? nil : try container.decode(Double.self)
+        horizontalAccuracy = try container.decode(Double.self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.unkeyedContainer()
+        try container.encode(time)
+        try container.encode(latitude)
+        try container.encode(longitude)
+        if let altitude {
+            try container.encode(altitude)
+        } else {
+            try container.encodeNil()
+        }
+        try container.encode(horizontalAccuracy)
+    }
+}
+
+/// One heart-rate reading on the wire: `[epochSeconds, beatsPerMinute]`.
+struct HeartRatePoint: Codable, Equatable, Sendable {
+    var time: Double
+    var bpm: Double
+
+    init(time: Double, bpm: Double) {
+        self.time = time
+        self.bpm = bpm
+    }
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        time = try container.decode(Double.self)
+        bpm = try container.decode(Double.self)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.unkeyedContainer()
+        try container.encode(time)
+        try container.encode(bpm)
+    }
 }
 
 /// A metadata value on the wire. HealthKit metadata is heterogeneous;

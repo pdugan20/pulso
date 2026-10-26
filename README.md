@@ -6,6 +6,14 @@
 
 <p align="center"><strong>Continuously deliver your Apple Health data to a server you own.</strong></p>
 
+> **This fork** feeds running data to [Rewind](https://github.com/pdugan20/rewind).
+> Running workouts also carry their GPS route and heart-rate readings
+> (protocol v1.4), only workouts sync by default, and a build can carry a
+> default server and token through the `PULSO_DEFAULT_ENDPOINT` and
+> `PULSO_DEFAULT_TOKEN` build settings (pass them in an `-xcconfig` file;
+> never commit a token). Pointing the app at a different server restarts the
+> sync from what that server reports through `/latest`.
+
 Pulso is an open-source iOS app with one job: read the Apple Health data you
 select and ship it — incrementally, in the background, surviving crashes and
 outages — to an HTTP endpoint you configure. Self-hosted personal telemetry.

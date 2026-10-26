@@ -290,7 +290,9 @@ final class SerializerTests: XCTestCase {
         ]
         XCTAssertEqual(TypeRegistry.all.map(\.key), expected)
         XCTAssertEqual(Set(TypeRegistry.all.map(\.key)).count, TypeRegistry.all.count, "keys must be unique")
-        XCTAssertEqual(TypeRegistry.readTypes.count, TypeRegistry.all.count)
+        // Plus workout routes, read alongside running workouts.
+        XCTAssertEqual(TypeRegistry.readTypes.count, TypeRegistry.all.count + 1)
+        XCTAssertTrue(TypeRegistry.readTypes.contains(HKSeriesType.workoutRoute()))
         XCTAssertEqual(TypeRegistry.groups.count, 9)
         // Only the app's raison-d'être types warrant .immediate wakes.
         XCTAssertEqual(

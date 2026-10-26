@@ -239,7 +239,15 @@ enum TypeRegistry {
         all.first { $0.key == key }
     }
 
+    /// This fork feeds Rewind, which only stores runs, so a fresh install
+    /// syncs workouts alone. Every other type can still be turned on in
+    /// Settings.
+    static let enabledByDefault: Set<String> = ["workout"]
+
     static var readTypes: Set<HKObjectType> {
+        // Routes and heart rate are read alongside running workouts even when
+        // their own rows are switched off.
         Set(all.map { $0.sampleType as HKObjectType })
+            .union([HKSeriesType.workoutRoute(), HKQuantityType(.heartRate)])
     }
 }

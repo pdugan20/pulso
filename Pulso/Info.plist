@@ -12,6 +12,12 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<key>PulsoDefaultEndpoint</key>
+	<string>$(PULSO_DEFAULT_ENDPOINT)</string>
+	<key>PulsoDefaultToken</key>
+	<string>$(PULSO_DEFAULT_TOKEN)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Pulso connects to the server you configure, which may be on your local network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
