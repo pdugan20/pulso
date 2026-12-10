@@ -1,0 +1,5 @@
+# MobileBuildMCP is registered globally by agent-tooling but disabled; this switches it on here.
+# Codex merges this key over the global entry, which keeps its machine-specific command and env.
+# Codex applies this file only when this repository's folder is trusted in ~/.codex/config.toml.
+[mcp_servers.mobilebuildmcp]
+enabled = true
